@@ -1,0 +1,6 @@
+# Thin include so `docker compose up` works from the repo root, per the
+# "one command" requirement. The real service definitions live in
+# docker/docker-compose.yml (kept there so all Docker-related files are
+# grouped together).
+include:
+  - docker/docker-compose.yml
