@@ -42,5 +42,5 @@ def identifiers(text: str) -> list[str]:
         for name in re.findall(r"[A-Za-z_$][\w$]*(?:(?:\.|::|#)[A-Za-z_$][\w$]*)*(?:\(\))?", text)
         if name.endswith("()") or "_" in name.strip("_") or "." in name or "::" in name or re.search(r"[a-z][A-Z]|[A-Z]{2,}[a-z]", name)
     ]
-    capital = [name for name in re.findall(r"(?<=\s)[A-Z][a-z]+\b", text) if name.lower() not in STOP_WORDS]
+    capital = [name for name in re.findall(r"(?<=\s)[A-Z][a-z]+\b(?!\.\w)", text) if name.lower() not in STOP_WORDS]
     return list(dict.fromkeys(quoted + shaped + capital))

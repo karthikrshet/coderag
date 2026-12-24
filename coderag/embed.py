@@ -59,8 +59,9 @@ class LocalModel:
         count = len(documents)
         frequency = Counter(term for document in documents for term in document)
         terms = [term for term, seen in frequency.most_common(MAX_TERMS) if 2 <= seen < max(count * 0.4, 3)]
-        dimensions = min(dimensions, count - 1, len(terms) - 1)
-        if dimensions < 8:
+        # Fewer dimensions than words, because only then words that go together end up close to each other.
+        dimensions = min(dimensions, count - 1, len(terms) // 3)
+        if dimensions < 4:
             return None
         idf = np.array([math.log(count / frequency[term]) for term in terms], np.float32)
         model = cls(terms, idf, np.zeros((len(terms), 0), np.float32))

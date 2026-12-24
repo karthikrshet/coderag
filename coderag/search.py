@@ -63,7 +63,9 @@ def search(store: Store, question: str, limit: int = 10, *, tests: bool | None =
         order = np.argsort(-near)[:CANDIDATES]
         top, floor = float(near[order[0]]), float(np.median(near))
         for index in order:
-            value = max(0.0, (float(near[index]) - floor) / (top - floor + 1e-9))
+            value = (float(near[index]) - floor) / (top - floor + 1e-9)
+            if value < 0.1:
+                break  # not about the same thing
             id = int(ids[index])
             scores[id] = scores.get(id, 0.0) + settings["semantic"] * value
             if value > 0.6:
