@@ -24,16 +24,15 @@ def data_in(html: str) -> dict[str, Any]:
 
 def test_one_file_holds_everything(shop: Store, tmp_path: Path) -> None:
     target = tmp_path / "out" / "shop.html"
-    size = export(shop, target, link="https://example.com/blob/main/")
+    written, size = export(shop, target, link="https://example.com/blob/main/")
     html = target.read_bytes().decode()
-    assert size == len(html.encode())
+    assert (written, size) == (target, len(html.encode()))
     assert not re.search(r'(?:src|href)="(?!data:)[^"]*\.(?:js|css|svg)"', html)
     assert "import " not in re.sub(r"//.*|/\*.*?\*/", "", "\n".join(line for line in html.splitlines() if line.startswith("import ")))
     data = data_in(html)
     assert {file["path"] for file in data["files"]} == {row["path"] for row in shop.all("SELECT path FROM files")}
     assert data["link"] == "https://example.com/blob/main"
-    export(shop, tmp_path / "site")
-    assert (tmp_path / "site" / "index.html").is_file()
+    assert export(shop, tmp_path / "site")[0] == tmp_path / "site" / "index.html"
 
 
 def test_the_page_only_runs_its_own_code(shop: Store, tmp_path: Path) -> None:

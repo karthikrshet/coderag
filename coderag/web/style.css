@@ -2,7 +2,7 @@
   color-scheme: light dark;
   --paper: light-dark(#fff, #14161a); --shade: light-dark(#f3f4f6, #1e2127); --ink: light-dark(#14161a, #eceef2);
   --soft: light-dark(#5c626d, #a9b0bc); --faint: light-dark(#8a919d, #7b8290); --line: light-dark(#dfe2e7, #2f343d);
-  --mark: #ffd83d; --mark-soft: light-dark(#fff3b8, #473e13); --mark-ink: #14161a;
+  --change: light-dark(#c4281c, #e5483b); --mark: #ffd83d; --mark-soft: light-dark(#fff3b8, #473e13); --mark-ink: #14161a;
   --bad: light-dark(#b3261e, #ff8f86); --good: light-dark(#1b6e3c, #7ddb9d);
   --k: light-dark(#7a2ea0, #d3a4f0); --s: light-dark(#1b6e3c, #94d8a9); --n: light-dark(#a2461a, #f3b184); --c: light-dark(#6f7682, #8f97a5);
   --mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;

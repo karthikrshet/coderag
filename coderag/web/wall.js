@@ -154,7 +154,7 @@ export class Wall {
     const shown = this.lit.filter((item) => this.byPath.has(item.path));
 
     for (const item of shown) {
-      pen.fillStyle = this.color(item.tone === "bad" ? "bad" : "mark");
+      pen.fillStyle = this.color(item.tone === "bad" ? "change" : "mark");
       for (const box of this.boxes(item.path, item.start_line, item.end_line, 5)) pen.fillRect(box.x - 4, box.y, this.strip + 8, box.h);
     }
 
@@ -176,7 +176,7 @@ export class Wall {
       paint(part, part.from, part.to);
       for (const item of bright.get(part.file.path) ?? []) {
         pen.globalAlpha = 0.85;
-        pen.fillStyle = item.tone === "bad" ? this.color("paper") : this.color("mark-ink");
+        pen.fillStyle = item.tone === "bad" ? "#fff" : this.color("mark-ink");
         paint(part, Math.max(part.from, item.start_line - 1), Math.min(part.to, item.end_line));
         pen.fillStyle = ink;
       }

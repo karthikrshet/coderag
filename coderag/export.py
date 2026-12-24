@@ -105,10 +105,11 @@ def page(store: Store, link: str = "") -> str:
     return html.replace('"icon.svg"', f'"{icon}"')
 
 
-def export(store: Store, target: Path, link: str = "") -> int:
+def export(store: Store, target: Path, link: str = "") -> tuple[Path, int]:
+    """Gives back the file and its size. Without .html at the end, `target` is a folder for the file."""
     html = page(store, link)
     if target.suffix != ".html":
         target = target / "index.html"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(html, encoding="utf-8", newline="\n")
-    return len(html.encode())
+    return target, len(html.encode())

@@ -240,8 +240,7 @@ def cmd_export(arguments: argparse.Namespace) -> None:
     from .export import export
 
     with ready(arguments) as store:
-        target = Path(arguments.output)
-        size = export(store, target, link=arguments.link)
+        target, size = export(store, Path(arguments.output), link=arguments.link)
     print(f"Wrote {target} ({size / 1_000_000:.1f} MB). It holds the code of the project, so publish it only if the code is public.")
 
 

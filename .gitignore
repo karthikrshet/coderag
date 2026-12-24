@@ -3,6 +3,7 @@ __pycache__/
 .venv/
 build/
 dist/
+uv.lock
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
