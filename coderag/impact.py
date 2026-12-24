@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+from .broken import Uses
 from .graph import CARD, card, mermaid, reach
 from .languages import language_of
 from .parse import CONTAINERS, parse
@@ -53,6 +54,7 @@ def of_changes(store: Store, base: str = "HEAD", depth: int = 3) -> dict[str, An
     changed: list[dict[str, Any]] = []
     removed: list[dict[str, Any]] = []
     other: list[str] = []
+    uses: Uses | None = None
     for status, path in zip(listing[::2], listing[1::2], strict=False):
         language = language_of(path)
         before = _symbols_before(root, commit, path, language) if status != "A" else {}
@@ -74,11 +76,12 @@ def of_changes(store: Store, base: str = "HEAD", depth: int = 3) -> dict[str, An
                     continue  # only something inside it changed, and that is listed on its own
                 new_signature = old["signature"] != symbol["signature"]
                 changed.append(symbol | {"change": "signature" if new_signature else "changed"} | ({"old_signature": old["signature"]} if new_signature else {}))
-        for name, old in before.items():
-            if name not in now:
-                removed.append(
-                    {"name": old["name"], "qualname": name, "kind": old["kind"], "path": path, "signature": old["signature"], "still_used": _still_used(store, old["name"], old["parent"], language)}
-                )
+        gone = [(name, old) for name, old in before.items() if name not in now]
+        if gone and language:
+            uses = uses or Uses(store)
+            for name, old in gone:
+                still_used = uses.of(old["name"], old["parent"], path, language)
+                removed.append({"name": old["name"], "qualname": name, "kind": old["kind"], "path": path, "signature": old["signature"], "still_used": still_used})
 
     result = _affected(store, [item for item in changed if item["change"] != "added"], depth)
     return {"base": base, "commit": commit[:10], "changed": changed, "removed": removed, "other_files": other} | result
@@ -146,23 +149,6 @@ def _touched(root: Path, commit: str, path: str) -> list[int]:
     return found
 
 
-def _still_used(store: Store, name: str, parent: str, language: str | None) -> list[dict[str, Any]]:
-    """Places that still use a name that no longer exists anywhere in the project."""
-    if store.one("SELECT 1 FROM symbols WHERE name = ? AND kind != 'file'", (name,)):
-        return []
-    owner = parent.split(".")[-1]
-    places = [
-        (row["is_test"], row["path"], row["line"])
-        for row in store.all("SELECT f.path, f.is_test, r.line, r.receiver FROM refs r JOIN files f ON f.id = r.file_id WHERE r.name = ? AND f.language = ?", (name, language))
-        if bool(row["receiver"]) == bool(owner) or not owner
-    ]
-    if not owner:  # an import of something that is gone fails on its own, also when it gets another name
-        for row in store.all("SELECT DISTINCT f.path, f.is_test, f.text FROM imports i JOIN files f ON f.id = i.file_id WHERE i.name = ? AND f.language = ?", (name, language)):
-            line = next((at for at, text in enumerate(row["text"].splitlines(), 1) if re.search(rf"\b{re.escape(name)}\b", text)), 0)
-            places += [(row["is_test"], row["path"], line)] * bool(line)
-    return [{"path": path, "line": line, "code": (store.lines(path, line, line) or [""])[0].strip()[:120]} for _, path, line in sorted(set(places))[:20]]
-
-
 # Showing it
 
 
@@ -176,8 +162,15 @@ def summary(result: dict[str, Any]) -> str:
         parts.append(f"{len(result['removed'])} removed")
     if not parts:
         return "No function or class changed."
-    files = len({item["path"] for item in result["affected"]})
-    return f"{', '.join(parts)}. {len(result['affected'])} other places in {files} files use them, and {len(result['tests'])} tests reach them."
+    text = f"{', '.join(parts)}."
+    if result["affected"] or result["tests"]:
+        files = len({item["path"] for item in result["affected"]})
+        return f"{text} {_count(len(result['affected']), 'other place')} in {_count(files, 'file')} {'uses' if len(result['affected']) == 1 else 'use'} them, and {_count(len(result['tests']), 'test')} {'reaches' if len(result['tests']) == 1 else 'reach'} them."
+    return f"{text} Nothing else uses what changed, as far as the code shows." if counts["changed"] or counts["signature"] else text
+
+
+def _count(number: int, one: str) -> str:
+    return f"{number} {one}{'' if number == 1 else 's'}"
 
 
 def _code(text: str) -> str:

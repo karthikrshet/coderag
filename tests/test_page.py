@@ -137,7 +137,7 @@ def test_answers(page: Any, address: str, monkeypatch: pytest.MonkeyPatch) -> No
         assert page.is_enabled("#tab-calls")
         ask(page, "and then")
         page.wait_for_selector("text=Start over")
-        assert page.locator(".turn").count() == 2
+        sync_api.expect(page.locator(".checks")).to_have_count(2)
         assert [item["role"] for item in fake.requests[-1][2]["messages"]] == ["system", "user", "assistant", "user"]
 
 

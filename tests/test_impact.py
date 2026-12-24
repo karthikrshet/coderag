@@ -47,6 +47,57 @@ def test_a_removed_function_that_is_still_used(shop_in_git: Path) -> None:
     assert [(item["qualname"], item["change"]) for item in result["changed"]] == [("send_letter", "added")]
 
 
+@pytest.mark.parametrize(
+    ("files", "old", "new", "expected"),
+    [
+        # Things that only share the name of what was removed
+        ({"a.py": "import os\n\n\ndef walk(folder):\n    return 1\n\n\ndef run(folder):\n    return os.walk(folder)\n"}, "def walk(folder):\n    return 1", "", []),
+        ({"a.py": "def root():\n    return 1\n\n\ndef run(root):\n    return print(root)\n"}, "def root():\n    return 1", "", []),
+        ({"a.py": "class Shop:\n    def close(self):\n        return 1\n\n\ndef run(file):\n    file.close()\n    open('x').close()\n"}, "def close", "def shut", []),
+        ({"a.py": "def join(x):\n    return x\n", "b.py": "from os.path import join\n\nprint(join('a'))\n"}, "def join", "def glue", []),
+        # Another function took the place
+        ({"a.py": "def pay():\n    return 1\n", "b.py": "from a import pay\n\npay()\n"}, "def pay():\n    return 1", "from c import pay", []),
+        # Real ones
+        ({"a.py": "def pay():\n    return 1\n\n\ndef run():\n    pay()\n"}, "def pay():\n    return 1", "", ["a.py:5"]),
+        (
+            {"a.py": "class Shop:\n    def pay(self):\n        return 1\n\n    def run(self):\n        self.pay()\n\n\ndef other(shop: Shop):\n    shop.pay()\n"},
+            "def pay",
+            "def charge",
+            ["a.py:6", "a.py:10"],
+        ),
+        (
+            {"a.py": "class Base:\n    def pay(self):\n        return 1\n", "b.py": "from a import Base\n\n\nclass Shop(Base):\n    def run(self):\n        self.pay()\n"},
+            "def pay",
+            "def charge",
+            ["b.py:6"],
+        ),
+        (
+            {"a.ts": "export function pay() { return 1 }\n", "b.ts": "import { pay } from './a'\npay()\n", "c.ts": "import * as a from './a'\na.pay()\n"},
+            "function pay",
+            "function charge",
+            ["b.ts:1", "b.ts:2", "c.ts:2"],
+        ),
+        ({"a.go": "package shop\n\nfunc Pay() {}\n", "b.go": "package shop\n\nfunc run() { Pay() }\n"}, "func Pay()", "func Charge()", ["b.go:3"]),
+    ],
+)
+def test_still_used_means_it(tmp_path: Path, files: dict[str, str], old: str, new: str, expected: list[str]) -> None:
+    root = write(tmp_path / "p", files | {"c.py": "def pay():\n    return 2\n"} if "from c" in new else files).resolve()
+    git_in = [("init", "-q"), ("add", "."), ("commit", "-qm", "first")]
+    for command in git_in:
+        git(root, *command)
+    change(root, next(iter(files)), old, new)
+    found = [f"{use['path']}:{use['line']}" for item in result_of(root)["removed"] for use in item["still_used"]]
+    assert found == expected
+
+
+def test_code_that_moved_breaks_its_old_importers(shop_in_git: Path) -> None:
+    text = (shop_in_git / "shop/money.py").read_text()
+    write(shop_in_git, {"shop/sums.py": text[: text.index("def format_price")]})
+    change(shop_in_git, "shop/money.py", text[text.index("def add") : text.index("def format_price")], "")
+    removed = result_of(shop_in_git)["removed"]
+    assert [(item["name"], [use["code"] for use in item["still_used"]]) for item in removed] == [("add", ["from .money import add as add_money, format_price"])]
+
+
 def test_a_new_signature_and_what_no_test_reaches(shop_in_git: Path) -> None:
     change(shop_in_git, "shop/mail.py", "def never_called():", "def never_called(why):")
     result = result_of(shop_in_git)

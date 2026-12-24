@@ -74,10 +74,11 @@ class Store:
         # An index from another place could say anything about the code, so one that came along with a project is not used.
         made_for = f"{FORMAT} {root}"
         if self.meta("format") != made_for:
+            self.db.close()
             if not create:
                 raise IndexMissing(root)
-            self.db.close()
-            self.path.unlink(missing_ok=True)
+            for end in ("", "-wal", "-shm"):
+                self.path.with_name(self.path.name + end).unlink(missing_ok=True)
             self.db = self._open()
             # Before 3.43, SQLite could not delete from a search index that does not keep the text.
             self.db.executescript(SCHEMA if sqlite3.sqlite_version_info >= (3, 43) else SCHEMA.replace(", content = '', contentless_delete = 1", ""))

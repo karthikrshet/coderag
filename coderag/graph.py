@@ -5,6 +5,7 @@ from __future__ import annotations
 import posixpath
 import re
 from collections import defaultdict, deque
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -31,7 +32,7 @@ MAX_REEXPORTS = 6
 
 
 @dataclass(slots=True)
-class _Symbol:
+class Symbol:
     id: int
     file: int
     position: int
@@ -54,14 +55,14 @@ class Resolver:
         for id, row in self.files.items():
             self.by_stem[posixpath.splitext(posixpath.basename(row["path"]))[0]].append(id)
             self.by_folder[posixpath.dirname(row["path"])].append(id)
-        self.symbols: dict[int, _Symbol] = {}
-        self.at: dict[tuple[int, int], _Symbol] = {}
-        self.top: dict[tuple[int, str], list[_Symbol]] = defaultdict(list)
-        self.named: dict[tuple[str, str], list[_Symbol]] = defaultdict(list)
-        self.classes: dict[tuple[str, str], list[_Symbol]] = defaultdict(list)
-        self.members: dict[tuple[str, str, str], list[_Symbol]] = defaultdict(list)
+        self.symbols: dict[int, Symbol] = {}
+        self.at: dict[tuple[int, int], Symbol] = {}
+        self.top: dict[tuple[int, str], list[Symbol]] = defaultdict(list)
+        self.named: dict[tuple[str, str], list[Symbol]] = defaultdict(list)
+        self.classes: dict[tuple[str, str], list[Symbol]] = defaultdict(list)
+        self.members: dict[tuple[str, str, str], list[Symbol]] = defaultdict(list)
         for row in store.all("SELECT id, file_id, position, name, qualname, parent, kind, returns FROM symbols"):
-            symbol = _Symbol(*row)
+            symbol = Symbol(*row)
             self.symbols[symbol.id] = symbol
             self.at[symbol.file, symbol.position] = symbol
             if symbol.kind == "file":
@@ -74,7 +75,7 @@ class Resolver:
                 self.top[symbol.file, symbol.name].append(symbol)
             if symbol.parent:
                 self.members[family, symbol.parent.split(".")[-1], symbol.name].append(symbol)
-        self.methods: dict[tuple[str, str], list[tuple[str, list[_Symbol]]]] = defaultdict(list)
+        self.methods: dict[tuple[str, str], list[tuple[str, list[Symbol]]]] = defaultdict(list)
         for (family, owner, name), methods in self.members.items():
             self.methods[family, owner].append((name, methods))
         self.modules: dict[tuple[str, str, str, str], list[int]] = {}
@@ -92,12 +93,26 @@ class Resolver:
         for row in store.all("SELECT path, text FROM files WHERE path = 'go.mod' OR path LIKE '%/go.mod'"):
             if module := re.search(r"^module\s+(\S+)", row["text"], re.M):
                 self.go_modules[module[1]] = posixpath.dirname(row["path"])
-        self.bases: dict[int, list[_Symbol]] = defaultdict(list)
+        self.bases: dict[int, list[Symbol]] = defaultdict(list)
         self.references = store.all("SELECT file_id, owner, name, receiver, kind, line FROM refs")
 
     @staticmethod
-    def class_of(symbol: _Symbol) -> str:
+    def class_of(symbol: Symbol) -> str:
         return symbol.name if symbol.kind in CONTAINERS else symbol.parent.split(".")[-1]
+
+    def inheritance(self) -> Iterator[tuple[Symbol, Symbol, bool, int]]:
+        """Links classes to their base classes, and remembers these for later."""
+        for row in self.references:
+            if row["kind"] not in ("inherit", "implement"):
+                continue
+            source = self.at.get((row["file_id"], row["owner"]))
+            if row["kind"] == "implement":  # Rust: `impl Trait for Type`
+                source = next(iter(self.visible_classes(row["file_id"], row["receiver"])[0]), None)
+            targets, sure = self.visible_classes(row["file_id"], row["name"]) if source else ([], False)
+            for target in targets[:1]:
+                if source and target.id != source.id:
+                    self.bases[source.id].append(target)
+                    yield source, target, sure, row["line"]
 
     def edges(self) -> list[tuple[int, int, str, int, int]]:
         found: dict[tuple[int, int, str], tuple[int, int]] = {}
@@ -109,19 +124,8 @@ class Resolver:
                     found[src, dst, kind] = (int(sure), line)
 
         # Inheritance first, because calls to self.x look into the base classes.
-        for row in self.references:
-            if row["kind"] not in ("inherit", "implement"):
-                continue
-            source = self.at.get((row["file_id"], row["owner"]))
-            if row["kind"] == "implement":  # Rust: `impl Trait for Type`
-                source = next(iter(self.visible_classes(row["file_id"], row["receiver"])[0]), None)
-            if not source:
-                continue
-            targets, sure = self.visible_classes(row["file_id"], row["name"])
-            for target in targets[:1]:
-                if target.id != source.id:
-                    self.bases[source.id].append(target)
-                    add(source.id, target.id, "inherit", sure, row["line"])
+        for child, base, sure, line in self.inheritance():
+            add(child.id, base.id, "inherit", sure, line)
 
         for row in self.references:
             if row["kind"] in ("inherit", "implement"):
@@ -160,11 +164,11 @@ class Resolver:
                         add(here.id, there.id, "import", True, 0)
         return [(src, dst, kind, sure, line) for (src, dst, kind), (sure, line) in found.items()]
 
-    def constructors(self, target: _Symbol) -> list[_Symbol]:
+    def constructors(self, target: Symbol) -> list[Symbol]:
         family = self.family[target.file]
         return [method for name in (*CONSTRUCTORS, target.name) for method in self.members.get((family, target.name, name), ()) if method.file == target.file and method.kind == "method"]
 
-    def resolve(self, source: _Symbol, name: str, receiver: str, depth: int = 0) -> tuple[list[_Symbol], bool]:
+    def resolve(self, source: Symbol, name: str, receiver: str, depth: int = 0) -> tuple[list[Symbol], bool]:
         file = source.file
         language = BY_NAME.get(self.files[file]["language"])
         if not language:
@@ -225,12 +229,12 @@ class Resolver:
         everywhere = [symbol for symbol in self.anywhere(file, name) if symbol.kind == "method"]
         return (everywhere, False) if len(everywhere) == 1 else ([], False)
 
-    def anywhere(self, file: int, name: str) -> list[_Symbol]:
+    def anywhere(self, file: int, name: str) -> list[Symbol]:
         """Everything with this name. Code that is no test does not use tests."""
         found = self.named.get((self.family[file], name), [])
         return found if self.files[file]["is_test"] else [symbol for symbol in found if not self.files[symbol.file]["is_test"]]
 
-    def type_of(self, source: _Symbol, holder: str, depth: int = 0) -> str:
+    def type_of(self, source: Symbol, holder: str, depth: int = 0) -> str:
         kind = self.declared_type(source, holder)
         if depth > 4:
             return ""
@@ -244,7 +248,7 @@ class Resolver:
             return f"{made_by.file}@{made}" if made else ""
         return ""
 
-    def field_type(self, source: _Symbol, holder: str, depth: int) -> str:
+    def field_type(self, source: Symbol, holder: str, depth: int) -> str:
         """`s.store`: the type of s, and then of its field. A field can come from a base class."""
         owner, dot, field = holder.replace("->", ".").rpartition(".")
         if not dot or not re.fullmatch(r"\w+", field):
@@ -257,7 +261,7 @@ class Resolver:
                     return found if "@" in found else f"{holding.file}@{found}"
         return ""
 
-    def declared_type(self, source: _Symbol, holder: str) -> str:
+    def declared_type(self, source: Symbol, holder: str) -> str:
         if made := re.match(r"&?([A-Z]\w*)(<[^()]*>)?\(", holder):
             return made[1]
         file = source.file
@@ -274,7 +278,7 @@ class Resolver:
         name = key if key.startswith("self.") else f"self.{key}" if language in ("java", "kotlin", "csharp", "swift", "scala", "cpp") else ""
         return self.class_types.get((file, own_class, name), "") if name else ""
 
-    def method(self, owner: _Symbol, name: str, depth: int = 0) -> list[_Symbol]:
+    def method(self, owner: Symbol, name: str, depth: int = 0) -> list[Symbol]:
         """A method of a class or of the classes it builds on."""
         family = self.family[owner.file]
         found = self.members.get((family, owner.name, name), [])
@@ -286,7 +290,7 @@ class Resolver:
                 return above
         return []
 
-    def method_by_class(self, file: int, own_class: str, name: str) -> list[_Symbol]:
+    def method_by_class(self, file: int, own_class: str, name: str) -> list[Symbol]:
         if not own_class:
             return []
         for symbol in self.visible_classes(file, own_class)[0][:1]:
@@ -296,7 +300,7 @@ class Resolver:
         found = self.members.get((self.family[file], own_class, name), [])
         return [symbol for symbol in found if symbol.file == file] or (found if len(found) == 1 else [])
 
-    def visible_classes(self, file: int, name: str) -> tuple[list[_Symbol], bool]:
+    def visible_classes(self, file: int, name: str) -> tuple[list[Symbol], bool]:
         """Classes with this name, as seen from a file. `12@Order` is Order as seen from file 12."""
         if seen_from := re.fullmatch(r"(\d+)@(.+)", name):
             file, name = int(seen_from[1]), seen_from[2]
@@ -315,7 +319,7 @@ class Resolver:
         everywhere = self.classes.get((self.family[file], name), [])
         return (everywhere, False) if len(everywhere) == 1 else ([], False)
 
-    def visible(self, file: int, name: str) -> tuple[list[_Symbol], bool]:
+    def visible(self, file: int, name: str) -> tuple[list[Symbol], bool]:
         """What a plain name means in a file."""
         if found := self.top.get((file, name)):
             return found, True
@@ -337,7 +341,7 @@ class Resolver:
                         return found, True
         return [], False
 
-    def exported(self, file: int, name: str, depth: int = 0) -> list[_Symbol]:
+    def exported(self, file: int, name: str, depth: int = 0) -> list[Symbol]:
         """A name that a file offers, followed through re-exports."""
         if found := self.top.get((file, name)):
             return found
