@@ -9,7 +9,10 @@ from coderag.answer import Source
 from coderag.redact import HIDDEN, redact
 from coderag.store import Store
 
-SOURCES = [Source(1, "shop/orders.py", 10, 14, "Order.total", "def total(self):\n    return add_money(self.items)\n\n\nx = 1"), Source(2, "shop/mail.py", 1, 3, "send_receipt", "def send_receipt(order):\n    pass\n#")]
+SOURCES = [
+    Source(1, "shop/orders.py", 10, 14, "Order.total", "def total(self):\n    return add_money(self.items)\n\n\nx = 1"),
+    Source(2, "shop/mail.py", 1, 3, "send_receipt", "def send_receipt(order):\n    pass\n#"),
+]
 
 
 def test_citations_are_checked_against_the_lines() -> None:

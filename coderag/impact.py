@@ -151,13 +151,16 @@ def _still_used(store: Store, name: str, parent: str, language: str | None) -> l
     if store.one("SELECT 1 FROM symbols WHERE name = ? AND kind != 'file'", (name,)):
         return []
     owner = parent.split(".")[-1]
-    return [
-        {"path": row["path"], "line": row["line"], "code": (store.lines(row["path"], row["line"], row["line"]) or [""])[0].strip()[:120]}
-        for row in store.all(
-            "SELECT f.path, r.line, r.receiver FROM refs r JOIN files f ON f.id = r.file_id WHERE r.name = ? AND f.language = ? ORDER BY f.is_test, f.path, r.line LIMIT 40", (name, language)
-        )
+    places = [
+        (row["is_test"], row["path"], row["line"])
+        for row in store.all("SELECT f.path, f.is_test, r.line, r.receiver FROM refs r JOIN files f ON f.id = r.file_id WHERE r.name = ? AND f.language = ?", (name, language))
         if bool(row["receiver"]) == bool(owner) or not owner
-    ][:20]
+    ]
+    if not owner:  # an import of something that is gone fails on its own, also when it gets another name
+        for row in store.all("SELECT DISTINCT f.path, f.is_test, f.text FROM imports i JOIN files f ON f.id = i.file_id WHERE i.name = ? AND f.language = ?", (name, language)):
+            line = next((at for at, text in enumerate(row["text"].splitlines(), 1) if re.search(rf"\b{re.escape(name)}\b", text)), 0)
+            places += [(row["is_test"], row["path"], line)] * bool(line)
+    return [{"path": path, "line": line, "code": (store.lines(path, line, line) or [""])[0].strip()[:120]} for _, path, line in sorted(set(places))[:20]]
 
 
 # Showing it

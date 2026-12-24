@@ -86,7 +86,7 @@ function draw() {
 
 addEventListener("popstate", () => {
   state = read();
-  draw();
+  if (project) draw();
 });
 
 // The innermost function around a line, so that a citation leads to the calls of its function too.
@@ -531,11 +531,15 @@ async function callsView() {
 
 // The bar at the top
 
-$("find").addEventListener("submit", (event) => {
+const loading = Promise.resolve().then(() => get("project"));
+
+$("find").addEventListener("submit", async (event) => {
   event.preventDefault();
+  const button = event.submitter;
   const q = input.value.trim();
   if (!q) return input.focus();
-  const wantsAnswer = event.submitter?.id !== "search" && project.ai;
+  if (!project) await loading; // whoever types fast does not have to wait and type again
+  const wantsAnswer = button?.id !== "search" && project.ai;
   if (!wantsAnswer) return go({ side: "search", q, about: "", base: "" });
   if (turns.at(-1)?.state === "running") return;
   turns = [...(state.side === "ask" ? turns : []).filter((turn) => turn.question !== q), { question: q, text: "", sources: [], state: "new" }];
@@ -545,6 +549,7 @@ $("find").addEventListener("submit", (event) => {
 });
 
 $("home").addEventListener("click", () => {
+  if (!project) return;
   input.value = "";
   go(EMPTY);
 });
@@ -592,7 +597,7 @@ try {
 theme(saved);
 
 try {
-  project = await get("project");
+  project = await loading;
   document.title = `${project.name} · CodeRAG`;
   $("project").textContent = project.name;
   $("ask").hidden = !project.ai;

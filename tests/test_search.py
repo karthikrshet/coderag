@@ -55,11 +55,7 @@ def test_the_cited_lines_are_the_real_ones(shop: Store) -> None:
 def test_words_that_are_never_used_together_can_mean_the_same(make: Make) -> None:
     """The local model learns from the project that `basket` goes with `cart`."""
     subjects = ["basket cart shop", "journal line file", "color pixel screen", "engine wheel road", "letter stamp post", "river boat sail"]
-    files = {
-        f"{group}_{at}.py": f"def step_{a}_{at}({a}, {b}):\n    return {a} + {b} + {c}\n"
-        for group, subject in enumerate(subjects)
-        for at, (a, b, c) in enumerate(permutations(subject.split()))
-    }
+    files = {f"{group}_{at}.py": f"def step_{a}_{at}({a}, {b}):\n    return {a} + {b} + {c}\n" for group, subject in enumerate(subjects) for at, (a, b, c) in enumerate(permutations(subject.split()))}
     files["target.py"] = "def empty_cart(cart):\n    return cart.clear()\n"
     store = make(files)
     assert any("meaning" in hit.why for hit in search(store, "basket"))

@@ -59,7 +59,10 @@ def test_a_guess_is_marked_as_one(make: Make) -> None:
         ({"a.rs": "struct A;\nimpl A { fn run(&self) { self.go(); } fn go(&self) {} }\n"}, ("A.run", "A.go")),
         ({"a.rb": "class A\n  def run\n    charge\n    self.pay\n  end\n  def pay; end\n  def charge; end\nend\n"}, ("A.run", "A.pay")),
         ({"a.php": "<?php\nclass A { function run() { $this->pay(); } function pay() {} }\n"}, ("A.run", "A.pay")),
-        ({"a.py": "class A:\n    def make(self) -> 'B':\n        return B()\n\n    def run(self):\n        b = self.make()\n        b.pay()\n\n\nclass B:\n    def pay(self):\n        return 1\n"}, ("A.run", "B.pay")),
+        (
+            {"a.py": "class A:\n    def make(self) -> 'B':\n        return B()\n\n    def run(self):\n        b = self.make()\n        b.pay()\n\n\nclass B:\n    def pay(self):\n        return 1\n"},
+            ("A.run", "B.pay"),
+        ),
         ({"a.c": '#include "b.h"\nint run() { return pay(); }\n', "b.c": "int pay() { return 1; }\n"}, ("run", "pay")),
     ],
 )
