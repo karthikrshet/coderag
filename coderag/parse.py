@@ -186,7 +186,7 @@ class _Walker:
         given = arguments.named_children if arguments else []
         body = next((item for item in given if item.type in _FUNCTION_VALUES), None)
         label = next((item for item in given[:2] if item.type in ("string", "template_string")), None)
-        if not body or not label or body.end_point.row - body.start_point.row < 1:
+        if not body or not label:
             return None
         name = re.sub(r"\s+", " ", self.text(label)[1:-1]).strip()[:120]
         receiver, function = split_callee(self.text(node.child_by_field_name("function")))
@@ -197,7 +197,7 @@ class _Walker:
             kind, name = "route", f"{function.upper()} {name}"
         elif given[0] is not label and re.fullmatch(r"[\w$.]+", self.text(given[0])):
             parent = self.text(given[0])
-        if not name:
+        if not name or (kind == "block" and body.end_point.row == body.start_point.row):
             return None
         return Symbol(name, kind, node.start_point.row + 1, node.end_point.row + 1, parent, re.sub(r"\s+", " ", self.text(node).split("\n")[0])[:300])
 
@@ -287,11 +287,13 @@ class _Walker:
 
     def type_name(self, node: Node) -> str:
         text = self.text(node)
-        found = _main_type(text)
-        if not found and self.language.name == "go":  # types of the package itself are in lower case
-            word = re.match(r"\(?\*?(\w+)", text)
-            found = word[1] if word and word[1] not in GO_TYPES else ""
-        return found
+        if self.language.name != "go":
+            found = _main_type(text)
+            module = re.search(rf"(\w+)\.{re.escape(found)}\b", text) if found else None
+            return f"{module[1]}.{found}" if module else found
+        # Types of the package itself can be in lower case, and `http.Handler` is not our own Handler.
+        word = re.match(r"\(?(?:\w+\s+)?\*?(\w+(?:\.\w+)?)", text)
+        return word[1] if word and word[1] not in GO_TYPES else ""
 
     def docstring(self, body: Node | None) -> str:
         first = body.named_children[0] if body and body.named_children else None
@@ -392,7 +394,8 @@ class _Walker:
         elif value:
             made = re.match(r"(?:await\s+)?(?:new\s+|&)?([\w$.:\\]*?)([A-Z][\w$]*)\s*(?:<[^()]*>)?\s*[({]", self.text(value)[:200])
             if made:
-                found = made.group(2)
+                module = re.fullmatch(r"(\w+)\.", made[1])
+                found = f"{module[1]}.{made[2]}" if module else made[2]
             elif value.type == "await" or value.type in self.language.calls:
                 # Its class is what the called function returns. The graph finds out which.
                 called = value.named_children[0] if value.type == "await" and value.named_children else value

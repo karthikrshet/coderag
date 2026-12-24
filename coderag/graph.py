@@ -46,7 +46,7 @@ class Resolver:
     """Finds the definition behind each name. `sure` is false when only the name matched."""
 
     def __init__(self, store: Store) -> None:
-        self.files = {row["id"]: row for row in store.all("SELECT id, path, language FROM files")}
+        self.files = {row["id"]: row for row in store.all("SELECT id, path, language, is_test FROM files")}
         self.family = {id: (BY_NAME[row["language"]].family or row["language"]) if row["language"] in BY_NAME else "" for id, row in self.files.items()}
         self.by_path = {row["path"]: id for id, row in self.files.items()}
         self.by_stem: dict[str, list[int]] = defaultdict(list)
@@ -180,9 +180,9 @@ class Resolver:
             symbols, sure = self.visible(file, name)
             if symbols:
                 return symbols[:1], sure
-            if name in COMMON or len(name) < 4:
+            if name in COMMON or (len(name) < 4 and family != "c"):  # in C every function has a name of its own
                 return [], False
-            everywhere = [symbol for symbol in self.named.get((family, name), ()) if symbol.kind != "method"]
+            everywhere = [symbol for symbol in self.anywhere(file, name) if symbol.kind != "method"]
             return (everywhere, family == "c") if len(everywhere) == 1 else ([], False)
 
         holder = re.sub(r"^\*|[?!]$", "", receiver).strip("()") if receiver in ("(*self)",) else receiver
@@ -198,15 +198,16 @@ class Resolver:
 
         kind = self.type_of(source, holder, depth)
         if kind:
-            for symbol in self.visible_classes(file, kind)[0][:1]:
+            classes, sure = self.visible_classes(file, kind)
+            for symbol in classes[:1]:
                 methods = self.method(symbol, name)
-                return (methods[:1], True) if methods else ([], False)
+                return (methods[:1], sure) if methods else ([], False)
             if self.declared_type(source, holder)[:1] != "=":
                 return [], False  # a class from a library
         for row in self.imports[file]:
             if row["alias"] and row["alias"] == holder.split(".")[0]:
                 targets = self.module_files(file, row["module"], row["name"])
-                if not targets and not row["name"]:
+                if not targets:
                     return [], False  # a library: `io.Copy` has nothing to do with our own Copy
                 for target in targets if row["alias"] == holder else ():
                     if symbols := self.exported(target, name):
@@ -221,20 +222,39 @@ class Resolver:
 
         if name in COMMON or len(name) < 4 or name.startswith("__"):
             return [], False
-        everywhere = [symbol for symbol in self.named.get((family, name), ()) if symbol.kind == "method"]
+        everywhere = [symbol for symbol in self.anywhere(file, name) if symbol.kind == "method"]
         return (everywhere, False) if len(everywhere) == 1 else ([], False)
+
+    def anywhere(self, file: int, name: str) -> list[_Symbol]:
+        """Everything with this name. Code that is no test does not use tests."""
+        found = self.named.get((self.family[file], name), [])
+        return found if self.files[file]["is_test"] else [symbol for symbol in found if not self.files[symbol.file]["is_test"]]
 
     def type_of(self, source: _Symbol, holder: str, depth: int = 0) -> str:
         kind = self.declared_type(source, holder)
-        if not kind.startswith("="):
-            return kind
         if depth > 4:
             return ""
+        if not kind:
+            return self.field_type(source, holder, depth + 1)
+        if not kind.startswith("="):
+            return kind
         receiver, _, name = kind[1:].partition("|")
         for made_by in self.resolve(source, name, receiver, depth + 1)[0][:1]:
-            if made_by.kind in CONTAINERS:
-                return made_by.name
-            return self.class_of(made_by) if made_by.returns == "Self" else made_by.returns
+            made = made_by.name if made_by.kind in CONTAINERS else self.class_of(made_by) if made_by.returns == "Self" else made_by.returns
+            return f"{made_by.file}@{made}" if made else ""
+        return ""
+
+    def field_type(self, source: _Symbol, holder: str, depth: int) -> str:
+        """`s.store`: the type of s, and then of its field. A field can come from a base class."""
+        owner, dot, field = holder.replace("->", ".").rpartition(".")
+        if not dot or not re.fullmatch(r"\w+", field):
+            return ""
+        own = owner in ("self", "this", "$this")
+        kind = self.class_of(source) if own else self.type_of(source, owner, depth)
+        for symbol in self.visible_classes(source.file, kind)[0][:1] if kind else ():
+            for holding in self.bases[symbol.id] if own else (symbol, *self.bases[symbol.id]):
+                if found := self.type_of(holding, f"self.{field}", depth):
+                    return found if "@" in found else f"{holding.file}@{found}"
         return ""
 
     def declared_type(self, source: _Symbol, holder: str) -> str:
@@ -277,6 +297,17 @@ class Resolver:
         return [symbol for symbol in found if symbol.file == file] or (found if len(found) == 1 else [])
 
     def visible_classes(self, file: int, name: str) -> tuple[list[_Symbol], bool]:
+        """Classes with this name, as seen from a file. `12@Order` is Order as seen from file 12."""
+        if seen_from := re.fullmatch(r"(\d+)@(.+)", name):
+            file, name = int(seen_from[1]), seen_from[2]
+        module, dot, name = name.rpartition(".")
+        if dot:  # `http.Handler`, `types.Choice`
+            rows = [row for row in self.imports[file] if row["alias"] == module]
+            targets = [target for row in rows for target in self.module_files(file, row["module"], row["name"])]
+            if found := [symbol for target in targets for symbol in self.exported(target, name) if symbol.kind in CONTAINERS]:
+                return found, True
+            if rows and not targets:
+                return [], False  # a class from a library
         symbols, sure = self.visible(file, name)
         classes = [symbol for symbol in symbols if symbol.kind in CONTAINERS]
         if classes:
@@ -483,11 +514,11 @@ def find_symbols(store: Store, name: str, limit: int = 20) -> list[dict[str, Any
     )
     if not rows and "." in wanted and not path:
         # `requests.api.get`: the first words can be the module.
-        head, _, tail = wanted.rpartition(".")
-        folder = head.rpartition(".")[2]
-        for symbol in find_symbols(store, tail, 50):
-            if re.search(rf"(^|/){re.escape(folder)}(\.\w+$|/)", symbol["path"]):
-                return [symbol]
+        parts = wanted.split(".")
+        for cut in range(1, len(parts)):
+            for row in store.all(f"SELECT {CARD} FROM symbols s JOIN files f ON f.id = s.file_id WHERE s.qualname = ? ORDER BY s.rank DESC LIMIT 50", (".".join(parts[cut:]),)):
+                if re.search(rf"(^|/){re.escape(parts[cut - 1])}(\.\w+$|/)", row["path"]):
+                    return [card(row)]
     return [card(row) for row in rows]
 
 
@@ -546,7 +577,7 @@ def path_between(store: Store, start: int, goal: int, limit: int = 12) -> list[i
 
 def mermaid(symbols: list[dict[str, Any]], edges: list[tuple[int, int, str]]) -> str:
     def label(text: str) -> str:
-        return text.replace('"', "'").replace("<", "&lt;")
+        return re.sub(r"\s+", " ", text).replace('"', "'").replace("<", "&lt;")[:120]
 
     known = {symbol["id"] for symbol in symbols}
     lines = ["graph LR"] + [f'  s{symbol["id"]}["{label(symbol["qualname"])}"]' for symbol in symbols]
