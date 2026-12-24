@@ -19,7 +19,7 @@ button.plain:hover { border-color: var(--ink); }
 button.link { all: unset; cursor: pointer; text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; overflow-wrap: anywhere; }
 button.link:hover { text-decoration-color: var(--ink); }
 :focus-visible, button.link:focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; border-radius: 6px; }
-h1, h2, h3, p { margin: 0; }
+h1, h2, h3, p { margin: 0; overflow-wrap: anywhere; }
 h1 { font-size: 26px; line-height: 1.2; letter-spacing: -.02em; }
 h2 { font-size: 17px; letter-spacing: -.01em; }
 h3 { font-size: 14px; }
@@ -43,7 +43,7 @@ main { display: grid; grid-template-columns: minmax(340px, 34%) minmax(0, 1fr); 
 #stage { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); outline: 0; }
 .stack { display: grid; gap: 22px; }
 .stack > *, .group { min-width: 0; }
-.group { display: grid; gap: 8px; }
+.group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 
 /* Results */
 .result { all: unset; box-sizing: border-box; cursor: pointer; display: block; width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid transparent; }
