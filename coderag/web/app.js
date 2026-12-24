@@ -383,7 +383,7 @@ async function drawStage() {
     h("div", { role: "tablist", "aria-label": "View" }, tab("map", "Map"), tab("code", "Code", !state.path), tab("calls", "Calls", !about)),
     h("span", { className: "where mono", title: state.path }, h("bdi", {}, state.path)),
     offline?.link && state.path && h("a", { className: "source", href: `${offline.link}/${state.path.split("/").map(encodeURIComponent).join("/")}#L${state.lines.replace("-", "-L")}` }, "Source"),
-    about && h("button", { type: "button", className: "breaks", onClick: () => go({ side: "impact", about, tab: "map" }) }, "What can this break?"),
+    about && h("button", { type: "button", className: "breaks", onClick: () => go({ side: "impact", about, tab: "map" }) }, h("span", { className: "long" }, "What can this break?"), h("span", { className: "short" }, "What breaks?")),
   );
   markCurrent();
   if (state.tab === "map" || !state.path) {
