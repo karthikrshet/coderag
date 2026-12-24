@@ -12,7 +12,7 @@ jobs:
   test:
     name: Python ${{ matrix.python }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}-latest
-    timeout-minutes: 15
+    timeout-minutes: 90 # GitHub counts the wait for a free Mac too
     strategy:
       fail-fast: false
       matrix:

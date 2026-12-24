@@ -36,7 +36,7 @@ def browser() -> Iterator[Any]:
 
 @pytest.fixture(params=["desktop", "phone"])
 def page(browser: Any, request: pytest.FixtureRequest) -> Iterator[Any]:
-    context = browser.new_context(viewport={"width": 1280, "height": 800} if request.param == "desktop" else {"width": 390, "height": 844})
+    context = browser.new_context(viewport={"width": 1280, "height": 800} if request.param == "desktop" else {"width": 360, "height": 780})
     opened = context.new_page()
     problems: list[str] = []
     opened.on("pageerror", lambda error: problems.append(str(error)))
@@ -91,7 +91,9 @@ def walk_through(page: Any) -> None:
     page.wait_for_selector(".node.center >> text=Order.checkout")
     page.click(".node >> text=Order.total")
     page.wait_for_selector(".node.center >> text=Order.total")
-    page.click("text=What can this break?")
+    edge = page.evaluate("document.querySelector('.breaks').getBoundingClientRect().right")
+    assert edge <= page.viewport_size["width"], "the button runs off the screen"
+    page.click(".breaks")
     page.wait_for_selector("text=If you change")
     page.wait_for_selector("text=tests/test_orders.py")
     assert marked(page)
