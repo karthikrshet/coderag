@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>CodeRAG</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <button type="button" class="brand" id="home" aria-label="Project map"><img src="icon.svg" alt="" width="26" height="26" /><span id="project">CodeRAG</span></button>
+      <form id="find" role="search">
+        <input id="question" type="search" autocomplete="off" spellcheck="false" aria-label="Ask or search" placeholder="What do you want to know about this code?" />
+        <button type="submit" id="ask" hidden>Ask</button>
+        <button type="submit" id="search" class="plain">Search</button>
+      </form>
+      <nav>
+        <button type="button" id="changes" class="plain" hidden>Changes</button>
+        <button type="button" id="theme" class="plain" aria-label="Switch between light and dark"></button>
+      </nav>
+    </header>
+    <main id="main">
+      <section id="side" aria-label="Results" tabindex="-1"><p class="soft wait" role="status">Reading the code</p></section>
+      <section id="stage" aria-label="Map and code" tabindex="-1"></section>
+    </main>
+    <div id="tip" role="tooltip" hidden></div>
+    <noscript>CodeRAG needs JavaScript.</noscript>
+    <script src="app.js" type="module"></script>
+  </body>
+</html>

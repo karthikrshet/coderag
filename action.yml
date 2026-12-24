@@ -1,0 +1,49 @@
+name: CodeRAG change impact
+description: Comments on a pull request with what the change can break, removed code that is still used, and the tests to run. Needs no key and runs no code of the pull request.
+branding:
+  icon: git-pull-request
+  color: yellow
+inputs:
+  base:
+    description: Branch or commit to compare with. The default is where the pull request starts.
+    default: ""
+  comment:
+    description: Write a comment on the pull request. Without the permission for it, the result only goes to the summary of the run.
+    default: "true"
+  fail-on-broken:
+    description: Fail when something was removed that is still used.
+    default: "false"
+outputs:
+  report:
+    description: Path of the report, in Markdown
+    value: ${{ steps.impact.outputs.report }}
+runs:
+  using: composite
+  steps:
+    - id: python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.13"
+        update-environment: false
+    - name: Install CodeRAG
+      shell: bash
+      env:
+        PYTHON: ${{ steps.python.outputs.python-path }}
+      run: |
+        "$PYTHON" -m venv "$RUNNER_TEMP/coderag"
+        bin="$RUNNER_TEMP/coderag/bin"
+        [ -d "$bin" ] || bin="$RUNNER_TEMP/coderag/Scripts"
+        "$bin/python" -m pip install --quiet --disable-pip-version-check "$GITHUB_ACTION_PATH"
+        echo "CODERAG=$bin/coderag" >> "$GITHUB_ENV"
+    - id: impact
+      name: Find what the change can break
+      shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+        COMMENT: ${{ inputs.comment }}
+        FAIL: ${{ inputs.fail-on-broken }}
+        PULL_REQUEST: ${{ github.event.pull_request.number }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        GH_TOKEN: ${{ github.token }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/action.sh"
