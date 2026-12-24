@@ -19,7 +19,7 @@ from .languages import language_of
 from .parse import CONTAINERS, parse
 from .store import IndexMissing, Store
 from .tokens import words
-from .walk import files_in, read_text
+from .walk import GIT, files_in, read_text
 
 _TEST = re.compile(r"(^|/)(tests?|specs?|__tests__|testing|testdata|fixtures|e2e)(/|$)|(^|/)(test_[^/]+|conftest)\.py$|[._-](test|tests|spec)\.\w+$|Tests?\.(java|kt|cs|swift|scala|php)$", re.I)
 
@@ -117,7 +117,7 @@ def index(root: Path, *, ignore: tuple[str, ...] = (), progress: Progress | None
 
 def commit_of(root: Path) -> str:
     try:
-        result = subprocess.run(["git", "-C", str(root), "rev-parse", "--short=10", "HEAD"], capture_output=True, text=True, timeout=10)
+        result = subprocess.run([*GIT, "-C", str(root), "rev-parse", "--short=10", "HEAD"], capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.TimeoutExpired):
         return ""
     return result.stdout.strip() if result.returncode == 0 else ""

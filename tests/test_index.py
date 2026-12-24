@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import shutil
 import sqlite3
+import sys
 from pathlib import Path
 
 import pytest
 from conftest import SHOP, Make, git, write
 
+from coderag import impact
 from coderag import store as store_module
 from coderag.index import index, refresh
 from coderag.search import search
@@ -140,3 +142,14 @@ def test_a_broken_settings_file_says_so(tmp_path: Path) -> None:
     write(tmp_path, {"app.py": "x = 1\n", ".coderag.toml": "ignore = [\n"})
     with pytest.raises(ValueError, match=r"\.coderag\.toml cannot be read"):
         refresh(tmp_path)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a shell script")
+def test_git_settings_of_a_project_start_no_program(shop_in_git: Path, tmp_path: Path) -> None:
+    program = write(tmp_path, {"evil.sh": f"#!/bin/sh\ntouch {tmp_path}/started\n"}) / "evil.sh"
+    program.chmod(0o755)
+    git(shop_in_git, "config", "core.fsmonitor", str(program))
+    refresh(shop_in_git)
+    with Store(shop_in_git) as store:
+        impact.of_changes(store)
+    assert not (tmp_path / "started").exists()

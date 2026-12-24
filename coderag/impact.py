@@ -12,7 +12,7 @@ from .graph import CARD, card, mermaid, reach
 from .languages import language_of
 from .parse import CONTAINERS, parse
 from .store import Store
-from .walk import decode
+from .walk import GIT, decode
 
 
 class GitError(RuntimeError):
@@ -25,7 +25,7 @@ def git(root: Path, *arguments: str) -> str:
 
 def git_bytes(root: Path, *arguments: str) -> bytes:
     try:
-        result = subprocess.run(["git", "-C", str(root), *arguments], capture_output=True, timeout=120)
+        result = subprocess.run([*GIT, "-C", str(root), *arguments], capture_output=True, timeout=120)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise GitError(f"git could not be run: {error}") from None
     if result.returncode:

@@ -56,6 +56,10 @@ def wanted(name: str, extra_ignores: tuple[str, ...] = ()) -> bool:
     return language_of(name) is not None
 
 
+#: A folder can bring its own git settings, and this one names a program that git would start.
+GIT = ("git", "-c", "core.fsmonitor=false")
+
+
 def decode(data: bytes) -> str:
     """Python counts some characters as the end of a line that editors and git do not. Cited line numbers must be those of the editor."""
     text = data.decode("utf-8-sig", errors="replace").replace("\r\n", "\n")
@@ -80,7 +84,7 @@ def _git_files(root: Path) -> list[str] | None:
     """What git tracks, and new files it does not ignore. None outside a git repository."""
     try:
         result = subprocess.run(
-            ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            [*GIT, "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
             capture_output=True,
             timeout=60,
         )

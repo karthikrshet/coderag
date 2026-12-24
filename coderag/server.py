@@ -51,7 +51,7 @@ class App:
         if path == "/api/project":
             provider = self.choose()
             with self.store(fresh=True) as store:
-                return views.project(store) | {"ai": {"provider": provider.name, "model": provider.model} if provider else None, "git": (self.root / ".git").exists()}
+                return views.project(store) | {"ai": {"provider": provider.name, "model": provider.model} if provider else None, "git": bool(store.meta("commit"))}
         if path == "/api/search":
             tests = {"only": True, "none": False}.get(query.get("tests", ""))
             with self.store() as store:
