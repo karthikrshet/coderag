@@ -91,8 +91,10 @@ def walk_through(page: Any) -> None:
     page.wait_for_selector(".node.center >> text=Order.checkout")
     page.click(".node >> text=Order.total")
     page.wait_for_selector(".node.center >> text=Order.total")
-    edge = page.evaluate("document.querySelector('.breaks').getBoundingClientRect().right")
-    assert edge <= page.viewport_size["width"], "the button runs off the screen"
+    for spacing in ("1.5px", "0"):  # some systems have wider fonts
+        page.evaluate("(spacing) => document.querySelectorAll('.tabs button').forEach((button) => { button.style.letterSpacing = spacing; })", spacing)
+        edge = page.evaluate("document.querySelector('.breaks').getBoundingClientRect().right")
+        assert edge <= page.viewport_size["width"], "the button runs off the screen"
     page.click(".breaks")
     page.wait_for_selector("text=If you change")
     page.wait_for_selector("text=tests/test_orders.py")

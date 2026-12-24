@@ -143,7 +143,7 @@ pre.note { margin: 0; overflow: auto; }
   #stage { height: calc(100dvh - 118px); border-top: 1px solid var(--line); scroll-margin-top: 118px; }
   #side[data-page="home"] .result:nth-child(n + 4) { display: none; }
   #find button { padding: 0 13px; }
-  .tabs { padding: 6px 8px; overflow-x: auto; }
+  .tabs { padding: 6px 8px; flex-wrap: wrap; }
   .tabs button { padding: 0 8px; }
   .tabs .source { margin-left: 6px; }
   .tabs .breaks { margin-left: auto; padding: 0 11px; }
